@@ -17,9 +17,8 @@ class RaceFormViewModel(
     private val repository: RaceRepository,
     private val raceId: String?,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(
-        RaceFormUiState(),
-    )
+    private val initialDraft = RaceDraft()
+    private val _uiState = MutableStateFlow(RaceFormUiState(draft = initialDraft))
     val uiState: StateFlow<RaceFormUiState> = _uiState.asStateFlow()
 
     init { if (raceId != null) retryLoad() }
@@ -48,11 +47,7 @@ class RaceFormViewModel(
         _uiState.update { state -> if (state.isSaving || state.isSaveComplete) state else state.withDraft(draft) }
     }
 
-    fun resetNewRace() {
-        if (raceId == null && !_uiState.value.isSaving) {
-            _uiState.value = RaceFormUiState()
-        }
-    }
+    fun isNewDraftChanged(draft: RaceDraft): Boolean = raceId == null && draft != initialDraft
 
     fun save() {
         val currentState = _uiState.value

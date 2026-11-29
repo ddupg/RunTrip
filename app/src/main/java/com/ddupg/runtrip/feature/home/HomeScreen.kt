@@ -46,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +73,6 @@ import com.ddupg.runtrip.data.model.RoadRunningCategory
 import com.ddupg.runtrip.data.model.RoadRunningDetails
 import com.ddupg.runtrip.data.model.WorldAthleticsLabel
 import com.ddupg.runtrip.data.repository.RaceRepository
-import com.ddupg.runtrip.feature.form.RaceFormSheetRoute
 import com.ddupg.runtrip.ui.components.RunTripRaceStatusBadge
 import com.ddupg.runtrip.ui.presentation.RaceLabelDensity
 import com.ddupg.runtrip.ui.presentation.RacePresentation
@@ -85,27 +83,23 @@ import java.time.YearMonth
 @Composable
 fun HomeRoute(
     repository: RaceRepository,
+    onAddRace: () -> Unit,
     onOpenRace: (String) -> Unit,
 ) {
     val factory = remember(repository) { HomeViewModel.Factory(repository) }
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showFilterSheet by remember { mutableStateOf(false) }
-    var showAddRaceSheet by rememberSaveable { mutableStateOf(false) }
 
     HomeScreen(
         uiState = uiState,
         onSelectSection = viewModel::selectSection,
         onOpenFilters = { showFilterSheet = true },
-        onAddRace = { showAddRaceSheet = true },
+        onAddRace = onAddRace,
         onOpenRace = onOpenRace,
         onQuickStatus = viewModel::openQuickStatus,
         onRetry = viewModel::retryLoad,
     )
-
-    if (showAddRaceSheet) {
-        RaceFormSheetRoute(repository = repository, onDismiss = { showAddRaceSheet = false })
-    }
 
     if (showFilterSheet) {
         RaceFilterSheet(

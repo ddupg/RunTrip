@@ -109,9 +109,18 @@ fun RunTripApp() {
                 composable(RunTripRoutes.HOME) {
                     HomeRoute(
                         repository = application.raceRepository,
+                        onAddRace = { navController.navigate(RunTripRoutes.ADD_RACE) },
                         onOpenRace = { raceId ->
                             navController.navigate(RunTripRoutes.raceDetail(raceId))
                         },
+                    )
+                }
+                composable(RunTripRoutes.ADD_RACE) {
+                    RaceFormRoute(
+                        repository = application.raceRepository,
+                        raceId = null,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() },
                     )
                 }
                 composable(RunTripRoutes.TRAINING) {
