@@ -33,18 +33,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Create release App token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RUNTRIP_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RUNTRIP_RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-actions: read
-
       - name: Publish and verify release
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ secrets.RUNTRIP_RELEASE_TOKEN }}
           RUNTRIP_RELEASE_BUMP: ${{ inputs.bump }}
-        run: python3 scripts/publish_release.py
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set RUNTRIP_RELEASE_TOKEN in the release-automation environment."
+            exit 1
+          fi
+          python3 scripts/publish_release.py

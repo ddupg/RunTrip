@@ -35,11 +35,11 @@
 
 发版流水线会校验 tag 与代码中的版本号一致，避免从错误的 commit 发布。
 
-## 首次配置发版 App
+## 首次配置发版令牌
 
-创建一个[私有 GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)，关闭 Webhook，仅安装到 RunTrip 仓库。给 App 配置仓库权限 `Contents` 和 `Pull requests` 读写，`Actions` 只读。
+在 GitHub 创建[细粒度个人访问令牌](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)。选择仓库所有者 `ddupg`，在 **Only select repositories** 中只选 `RunTrip`。仓库权限设为 `Contents` 和 `Pull requests` 读写，`Actions` 只读。
 
-在仓库 **Settings → Environments** 中创建 `release-automation`，部署规则只允许分支 `main`。在该环境中配置变量 `RUNTRIP_RELEASE_APP_CLIENT_ID` 和 Secret `RUNTRIP_RELEASE_APP_PRIVATE_KEY`，分别填 App 的 Client ID 和生成的 PEM 私钥。
+在仓库 **Settings → Environments → release-automation** 下添加环境 Secret `RUNTRIP_RELEASE_TOKEN`，填入令牌。部署规则只允许分支 `main`。令牌到期后，用相同权限生成新令牌并更新该 Secret。
 
 ## 首次配置签名
 
