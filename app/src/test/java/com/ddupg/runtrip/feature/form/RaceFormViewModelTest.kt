@@ -177,63 +177,19 @@ class RaceFormViewModelTest {
     }
 
     @Test
-    fun closingNewRaceDiscardsDraftAndValidationErrors() {
-        val repository = TestRaceRepository()
-        val viewModel = RaceFormViewModel(repository, raceId = null)
-        viewModel.updateDraft(RaceDraft(name = "未保存的比赛", raceDate = LocalDate.of(2027, 3, 29)))
+    fun newDraftIsChangedOnlyWhileFieldsDifferFromTheirDefaults() {
+        val viewModel = RaceFormViewModel(TestRaceRepository(), raceId = null)
+        val initialDraft = viewModel.uiState.value.draft
+
         viewModel.save()
         assertTrue(viewModel.uiState.value.errors.hasErrors)
+        assertFalse(viewModel.isNewDraftChanged(viewModel.uiState.value.draft))
 
-        viewModel.resetNewRace()
+        viewModel.updateDraft(initialDraft.copy(raceDate = initialDraft.raceDate.plusDays(1)))
+        assertTrue(viewModel.isNewDraftChanged(viewModel.uiState.value.draft))
 
-        assertEquals(RaceFormUiState(), viewModel.uiState.value)
-        assertTrue(repository.createdInputs.isEmpty())
-    }
-
-    @Test
-    fun completedSheetCanStartAnotherRaceWithoutReusingDateOrCompletion() = runTest(testDispatcher) {
-        val repository = TestRaceRepository()
-        val viewModel = RaceFormViewModel(repository, raceId = null)
-        viewModel.updateDraft(validDraft())
-        viewModel.save()
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isSaveComplete)
-
-        viewModel.resetNewRace()
-        assertEquals(RaceFormUiState(), viewModel.uiState.value)
-        val nextDate = LocalDate.of(2027, 4, 29)
-        viewModel.updateDraft(validDraft().copy(name = "第二场记录", raceDate = nextDate))
-        viewModel.save()
-        advanceUntilIdle()
-
-        assertEquals(2, repository.createdInputs.size)
-        assertEquals(nextDate, repository.createdInputs.last().raceDate)
-    }
-
-    @Test
-    fun closingCannotResetInFlightSave() = runTest(testDispatcher) {
-        val repository = TestRaceRepository().apply { create.gate = CompletableDeferred() }
-        val viewModel = RaceFormViewModel(repository, raceId = null)
-        viewModel.updateDraft(validDraft())
-        viewModel.save()
-        runCurrent()
-
-        viewModel.resetNewRace()
-        assertTrue(viewModel.uiState.value.isSaving)
-        assertEquals(validDraft(), viewModel.uiState.value.draft)
-        repository.create.gate?.complete(Unit)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isSaveComplete)
-        assertEquals(1, repository.createdInputs.size)
-    }
-
-    @Test
-    fun newSheetResetDoesNotDiscardAnEdit() = runTest(testDispatcher) {
-        val viewModel = RaceFormViewModel(TestRaceRepository(listOf(existingRace())), raceId = "race-id")
-        advanceUntilIdle()
-        val loadedState = viewModel.uiState.value
-        viewModel.resetNewRace()
-        assertEquals(loadedState, viewModel.uiState.value)
+        viewModel.updateDraft(initialDraft)
+        assertFalse(viewModel.isNewDraftChanged(viewModel.uiState.value.draft))
     }
 
     private fun validDraft(): RaceDraft = RaceDraft(

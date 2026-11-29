@@ -7,6 +7,7 @@ object RunTripRoutes {
     const val ME = "me"
     const val TRAINING_PREFERENCES = "me/training-preferences"
     const val PACE_CALCULATOR = "tools/pace-calculator"
+    const val ADD_RACE = "race/new"
     const val RACE_ID_ARGUMENT = "raceId"
     const val RACE_DETAIL_PATTERN = "race/{$RACE_ID_ARGUMENT}/detail"
     const val EDIT_RACE_PATTERN = "race/{$RACE_ID_ARGUMENT}/edit"
