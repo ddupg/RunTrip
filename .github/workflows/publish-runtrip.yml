@@ -1,0 +1,45 @@
+name: Publish RunTrip
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 版本类型
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtrip-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: release-automation
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Publish and verify release
+        env:
+          GH_TOKEN: ${{ secrets.RUNTRIP_RELEASE_TOKEN }}
+          RUNTRIP_RELEASE_BUMP: ${{ inputs.bump }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set RUNTRIP_RELEASE_TOKEN in the release-automation environment."
+            exit 1
+          fi
+          python3 scripts/publish_release.py
