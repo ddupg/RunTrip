@@ -1,13 +1,19 @@
 package com.ddupg.runtrip.feature.training
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ddupg.runtrip.data.model.TrainingActivity
 import com.ddupg.runtrip.data.model.TrainingSport
@@ -49,6 +55,50 @@ class TrainingScreenTest {
         assertEquals(1, updates)
     }
 
+    @Test fun manualUpdateShowsNewDateAboveOldFirstDateWithoutLeavingPage() {
+        val state = showRefreshableRecords()
+        compose.onNodeWithText("1.00 km").assertIsDisplayed()
+
+        finishUpdate(state)
+        compose.runOnIdle {
+            state.value = state.value.copy(records = state.value.records + refreshRecord(31, latestDate.plusDays(1)))
+        }
+
+        compose.onNodeWithText("31.00 km").assertIsDisplayed()
+    }
+
+    @Test fun manualUpdateScrollsToNewRecordOnAnOlderDate() {
+        val state = showRefreshableRecords()
+        compose.onNodeWithText("1.00 km").assertIsDisplayed()
+
+        finishUpdate(state)
+        compose.runOnIdle {
+            state.value = state.value.copy(records = state.value.records + refreshRecord(31, latestDate.minusDays(13)))
+        }
+
+        compose.onNodeWithText("31.00 km").assertIsDisplayed()
+    }
+
+    @Test fun manualUpdateKeepsScrollPositionWhenNoNewRecordMatchesFilter() {
+        val state = showRefreshableRecords(filter = TrainingSport.RUNNING)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(21)
+        compose.onNodeWithText("11.00 km").assertIsDisplayed()
+
+        finishUpdate(state)
+        compose.onNodeWithText("11.00 km").assertIsDisplayed()
+        compose.onNodeWithText("1.00 km").assertIsNotDisplayed()
+
+        finishUpdate(state)
+        compose.runOnIdle {
+            val ride = refreshRecord(31, latestDate.plusDays(1)).copy(subtype = TrainingSubtype.OUTDOOR_RIDE)
+            state.value = state.value.copy(records = state.value.records + ride)
+        }
+
+        compose.onNodeWithText("11.00 km").assertIsDisplayed()
+        compose.onNodeWithText("1.00 km").assertIsNotDisplayed()
+        compose.onNodeWithText("31.00 km").assertIsNotDisplayed()
+    }
+
     @Test fun progressUpdatesReuseProjectionUntilFilterOrZoneChanges() {
         val values = List(2000) { index ->
             TrainingActivity("id-$index", TrainingSubtype.OUTDOOR_RUN, LocalDate.parse("2026-11-02"), 1793579400L, 5000.0, 1800)
@@ -81,11 +131,35 @@ class TrainingScreenTest {
 
     @Test fun updateDisabledDuringImportAndMissingDistanceIsVisible() {
         val record = TrainingActivity("synthetic", TrainingSubtype.POOL_SWIM, LocalDate.parse("2026-11-02"), null, null, 2160)
+        val state = mutableStateOf(TrainingUiState(connected = true))
         compose.setContent { RunTripTheme {
-            TrainingScreen(TrainingUiState(connected = true, loading = false, records = listOf(record), updating = true, progress = com.ddupg.runtrip.data.repository.TrainingImportProgress(com.ddupg.runtrip.data.repository.TrainingImportProgress.Phase.RECENT, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-02"))), {}, {}, {})
+            TrainingScreen(state.value, {}, { state.value = state.value.copy(updating = true) }, {})
         } }
         compose.onNodeWithText("更新").assertIsNotEnabled()
+        compose.runOnIdle { state.value = state.value.copy(loading = false, records = listOf(record)) }
+        compose.onNodeWithText("更新").assertIsEnabled().performClick().assertIsNotEnabled()
         compose.onNodeWithText("泳池游泳").assertExists()
         compose.onNodeWithText("距离未记录").assertExists()
+    }
+
+    private val latestDate = LocalDate.of(2026, 11, 28)
+
+    private fun refreshRecord(kilometers: Int, date: LocalDate) = TrainingActivity(
+        "run-$kilometers", TrainingSubtype.OUTDOOR_RUN, date, null, kilometers * 1000.0, 1800,
+    )
+
+    private fun showRefreshableRecords(filter: TrainingSport? = null): MutableState<TrainingUiState> {
+        val records = (1..30).map { refreshRecord(it, latestDate.minusDays((it - 1).toLong())) }
+        val state = mutableStateOf(TrainingUiState(connected = true, loading = false, records = records, filter = filter))
+        compose.setContent { RunTripTheme {
+            TrainingScreen(state.value, {}, { state.value = state.value.copy(updating = true) }, {}, today = latestDate)
+        } }
+        return state
+    }
+
+    private fun finishUpdate(state: MutableState<TrainingUiState>) {
+        compose.onNodeWithText("更新").performClick().assertIsNotEnabled()
+        compose.runOnIdle { state.value = state.value.copy(updating = false) }
+        compose.onNodeWithText("更新").assertIsEnabled()
     }
 }

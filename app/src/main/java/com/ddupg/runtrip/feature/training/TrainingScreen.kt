@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,12 +94,25 @@ fun TrainingScreen(
 ) {
     val days = remember(state.records, state.filter, zone) { trainingDays(state.records, state.filter, zone) }
     var statistics by rememberSaveable { mutableStateOf(false) }
+    var recordIdsBeforeUpdate by remember(state.connected, state.loading, state.filter, statistics) {
+        mutableStateOf<Set<String>?>(null)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { recordIdsBeforeUpdate = null }
+    // Room can emit saved records after the update button is re-enabled.
+    val newRecordPosition = remember(days, recordIdsBeforeUpdate) {
+        recordIdsBeforeUpdate?.let { firstNewRecordPosition(days, it) }
+    }
     Scaffold(topBar = {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             title = { Text("训练", style = MaterialTheme.typography.titleLarge) },
             actions = {
-                if (state.connected) TextButton(onClick = onUpdate, enabled = !state.updating) { Text("更新") }
+                if (state.connected) TextButton(onClick = {
+                    if (!statistics) {
+                        recordIdsBeforeUpdate = state.records.mapTo(mutableSetOf()) { it.id }
+                    }
+                    onUpdate()
+                }, enabled = !state.loading && !state.updating) { Text("更新") }
             },
         )
     }) { padding ->
@@ -136,19 +152,38 @@ fun TrainingScreen(
                 days.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(if (state.updating) "正在获取训练记录…" else "暂无训练记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    days.forEach { day ->
-                        item(key = "date-${day.date}") {
-                            Text(trainingDateLabel(day.date, today),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                else -> {
+                    val listState = rememberLazyListState()
+                    if (newRecordPosition != null) {
+                        LaunchedEffect(newRecordPosition.first) { listState.requestScrollToItem(newRecordPosition.second) }
+                    }
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = listState) {
+                        days.forEach { day ->
+                            item(key = "date-${day.date}") {
+                                Text(trainingDateLabel(day.date, today),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                            }
+                            items(day.activities, key = { it.id }) { activity -> TrainingRow(activity, zone) }
                         }
-                        items(day.activities, key = { it.id }) { activity -> TrainingRow(activity, zone) }
                     }
                 }
             }
         }
     }
+}
+
+private fun firstNewRecordPosition(days: List<TrainingDay>, previousIds: Set<String>): Pair<String, Int>? {
+    var headerIndex = 0
+    for (day in days) {
+        val indexInDay = day.activities.indexOfFirst { it.id !in previousIds }
+        if (indexInDay >= 0) {
+            val listIndex = if (indexInDay == 0) headerIndex else headerIndex + 1 + indexInDay
+            return day.activities[indexInDay].id to listIndex
+        }
+        headerIndex += 1 + day.activities.size
+    }
+    return null
 }
 
 @Composable
